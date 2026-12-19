@@ -21,6 +21,11 @@ export function createDemoTransactions(referenceDate) {
 
 export function loadTransactions(referenceDate) {
     try {
+        if (typeof window !== 'undefined' && Array.isArray(window.__IOS_INITIAL_DATA__)) {
+            const nativeData = window.__IOS_INITIAL_DATA__;
+            localStorage.setItem(STORAGE_KEYS.DATA, JSON.stringify(nativeData));
+            return nativeData;
+        }
         const raw = localStorage.getItem(STORAGE_KEYS.DATA);
         if (raw) {
             const parsed = JSON.parse(raw);
@@ -36,15 +41,29 @@ export function loadTransactions(referenceDate) {
 }
 
 export function saveTransactions(transactions) {
+    const serialized = JSON.stringify(transactions);
     try {
-        localStorage.setItem(STORAGE_KEYS.DATA, JSON.stringify(transactions));
+        localStorage.setItem(STORAGE_KEYS.DATA, serialized);
     } catch {
         // Ignora erro caso o navegador bloqueie escrita em modo privado/quota cheia
+    }
+    try {
+        if (typeof window !== 'undefined' && window.webkit?.messageHandlers?.iosBridge) {
+            window.webkit.messageHandlers.iosBridge.postMessage({
+                action: 'saveData',
+                payload: serialized,
+            });
+        }
+    } catch {
+        // Ignora caso a ponte não esteja disponível
     }
 }
 
 export function loadTheme() {
     try {
+        if (typeof window !== 'undefined' && typeof window.__IOS_INITIAL_THEME__ === 'string') {
+            return window.__IOS_INITIAL_THEME__;
+        }
         return localStorage.getItem(STORAGE_KEYS.THEME) || 'dark';
     } catch {
         return 'dark';
@@ -56,5 +75,15 @@ export function saveTheme(theme) {
         localStorage.setItem(STORAGE_KEYS.THEME, theme);
     } catch {
         // Ignora erro de escrita
+    }
+    try {
+        if (typeof window !== 'undefined' && window.webkit?.messageHandlers?.iosBridge) {
+            window.webkit.messageHandlers.iosBridge.postMessage({
+                action: 'saveTheme',
+                theme,
+            });
+        }
+    } catch {
+        // Ignora caso a ponte não esteja disponível
     }
 }

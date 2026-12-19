@@ -391,7 +391,7 @@ export function openModal(currentDate, tx = null) {
         document.getElementById('txId').value = tx.id;
         setFormType(tx.type);
         document.getElementById('txDescription').value = tx.description;
-        document.getElementById('txAmount').value = tx.amount;
+        document.getElementById('txAmount').value = Number(tx.amount).toFixed(2).replace('.', ',');
         document.getElementById('txDate').value = tx.date;
 
         const catSelect = document.getElementById('txCategory');
@@ -425,11 +425,23 @@ export function isModalOpen() {
     return Boolean(modal && !modal.classList.contains('is-hidden'));
 }
 
+function parseLocalizedAmount(rawValue) {
+    const cleaned = String(rawValue || '').trim().replace(/\s+/g, '');
+    if (!cleaned) return NaN;
+
+    // Aceita "1.250,50", "45,50" e "45.50"
+    const normalized = cleaned.includes(',')
+        ? cleaned.replace(/\./g, '').replace(',', '.')
+        : cleaned;
+
+    return Number(normalized);
+}
+
 export function getFormData() {
-    const amount = parseFloat(document.getElementById('txAmount').value);
+    const amount = parseLocalizedAmount(document.getElementById('txAmount').value);
     const description = document.getElementById('txDescription').value.trim();
 
-    if (!description || Number.isNaN(amount) || amount <= 0) {
+    if (!description || !Number.isFinite(amount) || amount <= 0) {
         return null;
     }
 
@@ -437,7 +449,7 @@ export function getFormData() {
         id: document.getElementById('txId').value,
         type: currentFormType,
         description,
-        amount,
+        amount: Math.round(amount * 100) / 100,
         date: document.getElementById('txDate').value,
         category: document.getElementById('txCategory').value,
         status: document.getElementById('txStatus').value,

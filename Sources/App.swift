@@ -2,13 +2,28 @@ import UIKit
 import WebKit
 
 // ==========================================================================
-// OfflineBundleSchemeHandler — Serve www/ 100% offline com suporte a ES Modules
+// WeakScriptMessageHandler — Evita retain cycle entre WKWebView e Controller
+// ==========================================================================
+final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    private weak var delegate: WKScriptMessageHandler?
+
+    init(_ delegate: WKScriptMessageHandler) {
+        self.delegate = delegate
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        delegate?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+// ==========================================================================
+// OfflineBundleSchemeHandler — Serve www/ 100% offline com CORS para ES Modules
 // ==========================================================================
 final class OfflineBundleSchemeHandler: NSObject, WKURLSchemeHandler {
     private let wwwRoot: URL
 
     init(wwwRoot: URL) {
-        self.wwwRoot = wwwRoot
+        self.wwwRoot = wwwRoot.standardizedFileURL
     }
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
@@ -25,13 +40,16 @@ final class OfflineBundleSchemeHandler: NSObject, WKURLSchemeHandler {
         }
 
         let targetURL = wwwRoot.appendingPathComponent(path).standardizedFileURL
-        guard targetURL.path.hasPrefix(wwwRoot.standardizedFileURL.path),
+        guard targetURL.path.hasPrefix(wwwRoot.path),
               let data = try? Data(contentsOf: targetURL) else {
             let notFound = HTTPURLResponse(
                 url: url,
                 statusCode: 404,
                 httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "text/plain; charset=utf-8"]
+                headerFields: [
+                    "Content-Type": "text/plain; charset=utf-8",
+                    "Access-Control-Allow-Origin": "*"
+                ]
             )!
             urlSchemeTask.didReceive(notFound)
             urlSchemeTask.didFinish()
@@ -46,7 +64,7 @@ final class OfflineBundleSchemeHandler: NSObject, WKURLSchemeHandler {
             headerFields: [
                 "Content-Type": mime,
                 "Content-Length": "\(data.count)",
-                "Access-Control-Allow-Origin": "financaspro://app",
+                "Access-Control-Allow-Origin": "*",
                 "Cache-Control": "no-cache"
             ]
         )!
@@ -74,7 +92,43 @@ final class OfflineBundleSchemeHandler: NSObject, WKURLSchemeHandler {
 }
 
 // ==========================================================================
-// MainViewController — WKWebView Offline + Ponte Nativa iOS (CSV e Tema)
+// NativeStorage — Persistência atômica em Documents/ (nunca perdida pelo iOS)
+// ==========================================================================
+enum NativeStorage {
+    private static let themeKey = "financasPro_native_theme"
+
+    private static var dataFileURL: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return docs.appendingPathComponent("financaspro_data.json")
+    }
+
+    static func loadDataJSON() -> String? {
+        guard let data = try? Data(contentsOf: dataFileURL),
+              let json = String(data: data, encoding: .utf8),
+              json.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("[") else {
+            return nil
+        }
+        return json
+    }
+
+    static func saveDataJSON(_ json: String) {
+        guard let data = json.data(using: .utf8) else { return }
+        try? data.write(to: dataFileURL, options: [.atomic])
+    }
+
+    static func loadTheme() -> String {
+        let saved = UserDefaults.standard.string(forKey: themeKey)
+        return saved == "light" ? "light" : "dark"
+    }
+
+    static func saveTheme(_ theme: String) {
+        let normalized = theme == "light" ? "light" : "dark"
+        UserDefaults.standard.set(normalized, forKey: themeKey)
+    }
+}
+
+// ==========================================================================
+// MainViewController — WKWebView Offline + Ponte Nativa iOS
 // ==========================================================================
 final class MainViewController: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
     private var webView: WKWebView!
@@ -86,7 +140,10 @@ final class MainViewController: UIViewController, WKScriptMessageHandler, WKUIDe
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 2/255, green: 6/255, blue: 23/255, alpha: 1)
+
+        let savedTheme = NativeStorage.loadTheme()
+        isDarkMode = savedTheme != "light"
+        applyBackgroundColor(isDark: isDarkMode)
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -97,7 +154,18 @@ final class MainViewController: UIViewController, WKScriptMessageHandler, WKUIDe
             config.setURLSchemeHandler(handler, forURLScheme: "financaspro")
         }
 
-        config.userContentController.add(self, name: "iosBridge")
+        // Injeta dados salvos em Documents/ antes de o JS carregar (100% imune a limpeza de cache do WebView)
+        var bootstrapLines = ["window.__IOS_INITIAL_THEME__ = \(savedTheme == "light" ? "'light'" : "'dark'");"]
+        if let savedJSON = NativeStorage.loadDataJSON() {
+            bootstrapLines.append("window.__IOS_INITIAL_DATA__ = \(savedJSON);")
+        }
+        let bootstrapScript = WKUserScript(
+            source: bootstrapLines.joined(separator: "\n"),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        config.userContentController.addUserScript(bootstrapScript)
+        config.userContentController.add(WeakScriptMessageHandler(self), name: "iosBridge")
 
         webView = WKWebView(frame: .zero, configuration: config)
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -106,7 +174,11 @@ final class MainViewController: UIViewController, WKScriptMessageHandler, WKUIDe
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.bounces = false
+        webView.scrollView.keyboardDismissMode = .interactive
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        if #available(iOS 16.4, *) {
+            webView.isInspectable = true
+        }
 
         view.addSubview(webView)
         NSLayoutConstraint.activate([
@@ -121,35 +193,60 @@ final class MainViewController: UIViewController, WKScriptMessageHandler, WKUIDe
         }
     }
 
-    // Bloqueia navegação para fora do bundle offline
+    deinit {
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "iosBridge")
+    }
+
+    private func applyBackgroundColor(isDark: Bool) {
+        view.backgroundColor = isDark
+            ? UIColor(red: 2/255, green: 6/255, blue: 23/255, alpha: 1)
+            : UIColor(red: 248/255, green: 250/255, blue: 252/255, alpha: 1)
+    }
+
+    // Permite apenas o bundle local offline e about:blank
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if navigationAction.request.url?.scheme == "financaspro" {
+        let url = navigationAction.request.url
+        if url?.scheme == "financaspro" || url?.absoluteString == "about:blank" {
             decisionHandler(.allow)
         } else {
             decisionHandler(.cancel)
         }
     }
 
-    // Ponte JS -> iOS Nativo (exportCsv e setSystemTheme)
+    // Ponte JS -> iOS Nativo
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any],
               let action = body["action"] as? String else { return }
 
-        if action == "setSystemTheme", let dark = body["isDark"] as? Bool {
-            isDarkMode = dark
-            view.backgroundColor = dark
-                ? UIColor(red: 2/255, green: 6/255, blue: 23/255, alpha: 1)
-                : UIColor(red: 248/255, green: 250/255, blue: 252/255, alpha: 1)
-            setNeedsStatusBarAppearanceUpdate()
-        } else if action == "exportCsv",
-                  let filename = body["filename"] as? String,
-                  let content = body["content"] as? String {
-            shareCSV(filename: filename, content: content)
+        switch action {
+        case "saveData":
+            if let payload = body["payload"] as? String {
+                NativeStorage.saveDataJSON(payload)
+            }
+        case "saveTheme":
+            if let theme = body["theme"] as? String {
+                NativeStorage.saveTheme(theme)
+            }
+        case "setSystemTheme":
+            if let dark = body["isDark"] as? Bool {
+                isDarkMode = dark
+                NativeStorage.saveTheme(dark ? "dark" : "light")
+                applyBackgroundColor(isDark: dark)
+                setNeedsStatusBarAppearanceUpdate()
+            }
+        case "exportCsv":
+            if let filename = body["filename"] as? String,
+               let content = body["content"] as? String {
+                shareCSV(filename: filename, content: content)
+            }
+        default:
+            break
         }
     }
 
     private func shareCSV(filename: String, content: String) {
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+        let safeName = filename.replacingOccurrences(of: "/", with: "_")
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(safeName)
         do {
             try ("\u{FEFF}" + content).write(to: tempURL, atomically: true, encoding: .utf8)
             let sheet = UIActivityViewController(activityItems: [tempURL], applicationActivities: nil)
