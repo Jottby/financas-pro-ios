@@ -1,0 +1,7 @@
+/* Ponto de entrada CSS — ordem importa (tokens -> base -> layout -> componentes) */
+@import url('./tokens.css');
+@import url('./base.css');
+@import url('./layout.css');
+@import url('./components.css');
+@import url('./context-meter.css');
+@import url('./shiny-text.css');

@@ -1,0 +1,46 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, build-ipa ]
+  pull_request:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build Unsigned .app for iOS (arm64)
+        run: |
+          xcodebuild \
+            -project FinancasPro.xcodeproj \
+            -scheme FinancasPro \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            BUILD_DIR="$PWD/build" \
+            clean build
+
+      - name: Package FinancasPro.ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Release-iphoneos/FinancasPro.app Payload/
+          zip -r FinancasPro.ipa Payload
+
+      - name: Upload FinancasPro.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FinancasPro-iOS-IPA
+          path: FinancasPro.ipa

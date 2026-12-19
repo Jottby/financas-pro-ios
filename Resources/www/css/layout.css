@@ -1,0 +1,218 @@
+/* ==========================================================================
+   LAYOUT — Mobile-First com Bottom Tab Bar + Adaptação para Desktop
+   ========================================================================== */
+
+.container {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding-inline: 1rem;
+}
+
+/* Header compacto no celular com suporte a notch (safe-area-inset-top) */
+.app-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background-color: var(--bg-surface-alpha);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-color);
+    padding-top: env(safe-area-inset-top, 0px);
+}
+
+.header-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.625rem;
+    padding-block: 0.625rem;
+}
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    order: 2;
+}
+
+.month-switcher {
+    width: 100%;
+    order: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 0.25rem;
+}
+
+/* Conteúdo Principal — espaço inferior para a Bottom Tab Bar no celular */
+.app-main {
+    flex: 1;
+    padding-top: 1rem;
+    padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+/* Grid de KPIs — Hero Saldo em destaque + Receitas/Despesas lado a lado */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.kpi-card--wide {
+    grid-column: span 2;
+}
+
+/* Grid Principal (Planilha + Análises) */
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.analytics-column {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+/* Controle de abas no celular (< 1024px) */
+@media (max-width: 1023px) {
+    .app-main[data-mobile-tab="home"] .analytics-column {
+        display: none;
+    }
+
+    .app-main[data-mobile-tab="analytics"] .kpi-grid,
+    .app-main[data-mobile-tab="analytics"] .transactions-panel {
+        display: none;
+    }
+}
+
+/* Rodapé (oculto no mobile para não brigar com a Bottom Nav; visível no desktop) */
+.app-footer {
+    display: none;
+    border-top: 1px solid var(--border-color);
+    padding-block: 1rem;
+    margin-top: 2rem;
+}
+
+.footer-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+/* Barra de Navegação Inferior fixa (Mobile App UX) */
+.bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    background-color: var(--bg-surface-alpha);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid var(--border-color);
+}
+
+/* Visibilidade responsiva */
+.desktop-only {
+    display: none;
+}
+
+.mobile-only {
+    display: block;
+}
+
+/* ==========================================================================
+   BREAKPOINTS
+   ========================================================================== */
+
+/* Tablet (>= 640px) */
+@media (min-width: 640px) {
+    .container {
+        padding-inline: 1.5rem;
+    }
+
+    .header-inner {
+        flex-wrap: nowrap;
+        height: 4rem;
+        padding-block: 0;
+        gap: 1rem;
+    }
+
+    .header-actions {
+        order: 3;
+    }
+
+    .month-switcher {
+        width: auto;
+        order: 2;
+        justify-content: center;
+    }
+
+    .kpi-grid {
+        gap: 1rem;
+    }
+
+    .desktop-only {
+        display: block;
+    }
+
+    .mobile-only {
+        display: none;
+    }
+}
+
+/* Desktop (>= 1024px) — exibe tudo lado a lado e oculta a Bottom Nav */
+@media (min-width: 1024px) {
+    .container {
+        padding-inline: 2rem;
+    }
+
+    .app-main {
+        padding-block: 1.5rem;
+        gap: 1.5rem;
+    }
+
+    .kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .kpi-card--wide {
+        grid-column: span 1;
+    }
+
+    .dashboard-grid {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        align-items: start;
+        gap: 1.5rem;
+    }
+
+    .analytics-column {
+        gap: 1.5rem;
+    }
+
+    .bottom-nav {
+        display: none;
+    }
+
+    .app-footer {
+        display: block;
+    }
+}

@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="FinançasPro — Controle inteligente de gastos e despesas pessoais 100% offline.">
+    <meta name="theme-color" id="metaThemeColor" content="#020617">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FinançasPro">
+    <title>FinançasPro - Controle de Gastos Pessoais</title>
+
+    <!-- Ícones PWA (iOS e Android) e Manifesto -->
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="apple-touch-icon" href="assets/icon-192.png">
+    <link rel="manifest" href="manifest.webmanifest">
+
+    <!-- CSS Modular (100% local e offline) -->
+    <link rel="stylesheet" href="css/main.css">
+
+    <!-- JavaScript Modular (ES Modules, 100% local e offline) -->
+    <script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+    <!-- Aviso discreto quando estiver sem internet -->
+    <div id="offlineBanner" class="offline-banner is-hidden" role="status" aria-live="polite">
+        <i data-icon="wifi-off" class="icon-xs" aria-hidden="true"></i>
+        <span>Modo offline ativo — seus dados continuam sendo salvos no aparelho</span>
+    </div>
+
+    <!-- Navbar Superior -->
+    <header class="app-header">
+        <div class="container header-inner">
+            <!-- Marca -->
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <i data-icon="wallet" class="icon-md"></i>
+                </div>
+                <div>
+                    <h1 class="brand-title"><span id="brandShinyText" class="shiny-text">Finanças</span><span id="brandProShinyText" class="brand-accent shiny-text">Pro</span></h1>
+                    <p class="brand-subtitle">Planilha Inteligente Offline</p>
+                </div>
+            </div>
+
+            <!-- Controles do Cabeçalho -->
+            <div class="header-actions">
+                <button id="btnExportCsv" type="button" class="btn-icon" title="Exportar para Excel (CSV)" aria-label="Exportar para Excel (CSV)">
+                    <i data-icon="download" class="icon-sm"></i>
+                </button>
+
+                <button id="btnToggleTheme" type="button" class="btn-icon" title="Alternar entre tema claro e escuro" aria-label="Alternar tema">
+                    <i data-icon="sun" class="icon-sm theme-icon-sun" aria-hidden="true"></i>
+                    <i data-icon="moon" class="icon-sm theme-icon-moon" aria-hidden="true"></i>
+                    <span id="themeLabel" class="theme-label">Claro</span>
+                </button>
+
+                <button id="btnNewTransaction" type="button" class="btn-primary btn-nav-desktop">
+                    <i data-icon="plus" class="icon-sm"></i>
+                    <span>Novo Lançamento</span>
+                </button>
+            </div>
+
+            <!-- Seletor de Mês -->
+            <nav class="month-switcher" aria-label="Navegação por mês">
+                <button id="btnPrevMonth" type="button" class="month-btn" title="Mês anterior" aria-label="Mês anterior">
+                    <i data-icon="chevron-left" class="icon-sm"></i>
+                </button>
+                <span id="currentMonthLabel" class="month-label" aria-live="polite">Dezembro de 2026</span>
+                <button id="btnNextMonth" type="button" class="month-btn" title="Próximo mês" aria-label="Próximo mês">
+                    <i data-icon="chevron-right" class="icon-sm"></i>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main id="appMain" class="container app-main" data-mobile-tab="home">
+
+        <!-- Cards de Resumo (KPIs) -->
+        <section class="kpi-grid" aria-label="Resumo financeiro do mês">
+            <article class="card kpi-card kpi-card--wide kpi-card--hero">
+                <div class="kpi-header">
+                    <span class="kpi-label">Saldo do Mês</span>
+                    <div class="kpi-icon kpi-icon--balance" aria-hidden="true">
+                        <i data-icon="scale" class="icon-sm"></i>
+                    </div>
+                </div>
+                <p id="kpiBalance" class="kpi-value">R$ 0,00</p>
+                <p id="kpiBalanceSub" class="kpi-sub">Receitas menos despesas</p>
+            </article>
+
+            <article class="card kpi-card">
+                <div class="kpi-header">
+                    <span class="kpi-label">Receitas</span>
+                    <div class="kpi-icon kpi-icon--income" aria-hidden="true">
+                        <i data-icon="trending-up" class="icon-sm"></i>
+                    </div>
+                </div>
+                <p id="kpiIncome" class="kpi-value kpi-value--income">R$ 0,00</p>
+                <p id="kpiIncomeCount" class="kpi-sub">0 entradas</p>
+            </article>
+
+            <article class="card kpi-card">
+                <div class="kpi-header">
+                    <span class="kpi-label">Despesas</span>
+                    <div class="kpi-icon kpi-icon--expense" aria-hidden="true">
+                        <i data-icon="trending-down" class="icon-sm"></i>
+                    </div>
+                </div>
+                <p id="kpiExpense" class="kpi-value kpi-value--expense">R$ 0,00</p>
+                <p id="kpiExpenseCount" class="kpi-sub">0 saídas</p>
+            </article>
+
+            <article class="card kpi-card kpi-card--wide">
+                <div class="kpi-header">
+                    <span class="kpi-label">Comprometido</span>
+                    <div class="kpi-icon kpi-icon--rate" aria-hidden="true">
+                        <i data-icon="pie-chart" class="icon-sm"></i>
+                    </div>
+                </div>
+                <div class="kpi-rate-row">
+                    <p id="kpiPercent" class="kpi-value">0%</p>
+                    <span id="kpiPercentBadge" class="kpi-badge">da renda</span>
+                </div>
+                <div class="progress-track" aria-hidden="true">
+                    <div id="kpiProgressBar" class="progress-fill"></div>
+                </div>
+            </article>
+        </section>
+
+        <!-- Área Principal: Extrato + Análises -->
+        <section class="dashboard-grid" aria-label="Lançamentos e análises">
+
+            <!-- Painel de Lançamentos -->
+            <div class="card panel transactions-panel">
+                <div class="panel-header">
+                    <div class="panel-header-top">
+                        <div>
+                            <h2 class="panel-title">Lançamentos do Mês</h2>
+                            <p class="panel-subtitle">Toque no status para marcar como pago</p>
+                        </div>
+                    </div>
+
+                    <div class="filters-stack">
+                        <!-- Chips rápidos para toque no celular -->
+                        <div id="quickFilterChips" class="filter-chips" role="group" aria-label="Filtros rápidos">
+                            <button type="button" class="chip is-active" data-quick-filter="all">Todos</button>
+                            <button type="button" class="chip" data-quick-filter="expense">Despesas</button>
+                            <button type="button" class="chip" data-quick-filter="income">Receitas</button>
+                            <button type="button" class="chip" data-quick-filter="pending">Pendentes</button>
+                        </div>
+
+                        <div class="filters-row">
+                            <div class="search-box">
+                                <i data-icon="search" class="icon-sm search-icon" aria-hidden="true"></i>
+                                <label for="searchInput" class="sr-only">Buscar lançamento</label>
+                                <input type="search" id="searchInput" class="input-control" placeholder="Buscar..." enterkeyhint="search">
+                            </div>
+
+                            <label for="filterCategory" class="sr-only">Filtrar por categoria</label>
+                            <select id="filterCategory" class="select-control">
+                                <option value="all">Todas cat.</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Lista em Cards (Mobile) -->
+                <div id="transactionsMobileList" class="mobile-tx-list mobile-only"></div>
+
+                <!-- Tabela (Desktop e Tablet) -->
+                <div class="table-wrapper desktop-only">
+                    <table class="tx-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Data</th>
+                                <th scope="col">Descrição</th>
+                                <th scope="col">Categoria</th>
+                                <th scope="col">Status</th>
+                                <th scope="col" class="text-right">Valor</th>
+                                <th scope="col" class="text-center">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="transactionsTableBody"></tbody>
+                    </table>
+                </div>
+
+                <!-- Estado Vazio -->
+                <div id="emptyState" class="empty-state is-hidden">
+                    <div class="empty-state-icon" aria-hidden="true">
+                        <i data-icon="inbox" class="icon-lg"></i>
+                    </div>
+                    <p class="empty-state-title">Nenhum lançamento encontrado</p>
+                    <p class="empty-state-desc">Ajuste os filtros ou toque no botão + abaixo.</p>
+                </div>
+
+                <!-- Restaurar dados (acesso rápido no mobile) -->
+                <div class="mobile-reset-wrap">
+                    <button id="btnResetDemoMobile" type="button" class="btn-link">Restaurar dados de exemplo</button>
+                </div>
+            </div>
+
+            <!-- Análises (Aba dedicada no celular / Coluna direita no desktop) -->
+            <aside class="analytics-column" aria-label="Gráficos e orçamento">
+                <!-- ContextMeter: Orçamento Interativo por Categoria -->
+                <div id="budgetContextMeter" aria-label="Medidor interativo do orçamento mensal"></div>
+
+                <!-- Gráfico de Despesas por Categoria (Canvas 2D nativo offline) -->
+                <div class="card analytics-card">
+                    <div class="analytics-header">
+                        <h2 class="panel-title">Despesas por Categoria</h2>
+                        <span id="chartTooltip" class="chart-tooltip"></span>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="categoryChart" aria-label="Gráfico de despesas por categoria"></canvas>
+                        <div id="chartLegend" class="chart-legend"></div>
+                        <p id="chartEmptyState" class="chart-empty is-hidden">Sem despesas neste mês</p>
+                    </div>
+                </div>
+            </aside>
+        </section>
+    </main>
+
+    <!-- Rodapé (Desktop) -->
+    <footer class="app-footer">
+        <div class="container footer-inner">
+            <p>100% offline — seus dados são salvos localmente no dispositivo. Dica: pressione <strong>N</strong> para novo lançamento.</p>
+            <button id="btnResetDemo" type="button" class="btn-link">Restaurar dados de exemplo</button>
+        </div>
+    </footer>
+
+    <!-- Barra de Navegação Inferior (Celular) -->
+    <nav class="bottom-nav" aria-label="Navegação principal do aplicativo">
+        <button id="tabHome" type="button" class="bottom-nav-tab is-active" data-tab="home" aria-current="page">
+            <i data-icon="list-ordered" class="icon-md" aria-hidden="true"></i>
+            <span>Extrato</span>
+        </button>
+
+        <button id="btnFabNewTransaction" type="button" class="bottom-nav-fab" aria-label="Novo Lançamento">
+            <i data-icon="plus" class="icon-lg" aria-hidden="true"></i>
+        </button>
+
+        <button id="tabAnalytics" type="button" class="bottom-nav-tab" data-tab="analytics">
+            <i data-icon="pie-chart" class="icon-md" aria-hidden="true"></i>
+            <span>Análises</span>
+        </button>
+    </nav>
+
+    <!-- Modal / Bottom Sheet de Novo ou Editar Lançamento -->
+    <div id="transactionModal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="modal-card sheet-up">
+            <div class="modal-handle" aria-hidden="true"></div>
+            <div class="modal-header">
+                <h3 id="modalTitle" class="modal-title">Novo Lançamento</h3>
+                <button id="btnCloseModal" type="button" class="modal-close" aria-label="Fechar">
+                    <i data-icon="x" class="icon-md"></i>
+                </button>
+            </div>
+
+            <form id="transactionForm" class="modal-form">
+                <input type="hidden" id="txId">
+
+                <!-- Seletor de Tipo -->
+                <div class="type-toggle" role="group" aria-label="Tipo de lançamento">
+                    <button type="button" id="btnTypeExpense" class="type-toggle-btn" aria-pressed="true">
+                        <i data-icon="arrow-down-circle" class="icon-sm"></i> Despesa
+                    </button>
+                    <button type="button" id="btnTypeIncome" class="type-toggle-btn" aria-pressed="false">
+                        <i data-icon="arrow-up-circle" class="icon-sm"></i> Receita
+                    </button>
+                </div>
+
+                <!-- Descrição -->
+                <div class="form-field">
+                    <label for="txDescription" class="form-label">Descrição</label>
+                    <input type="text" id="txDescription" class="input-control" required autocomplete="off" enterkeyhint="next" placeholder="Ex: Supermercado, Salário, Aluguel...">
+                </div>
+
+                <!-- Valor e Data -->
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="txAmount" class="form-label">Valor (R$)</label>
+                        <input type="number" id="txAmount" class="input-control" inputmode="decimal" step="0.01" min="0.01" required placeholder="0,00">
+                    </div>
+                    <div class="form-field">
+                        <label for="txDate" class="form-label">Data</label>
+                        <input type="date" id="txDate" class="input-control" required>
+                    </div>
+                </div>
+
+                <!-- Categoria e Status -->
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="txCategory" class="form-label">Categoria</label>
+                        <select id="txCategory" class="select-control" required></select>
+                    </div>
+                    <div class="form-field">
+                        <label for="txStatus" class="form-label">Status</label>
+                        <select id="txStatus" class="select-control">
+                            <option value="paid">Pago / Recebido</option>
+                            <option value="pending">Pendente</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Botões de Ação -->
+                <div class="modal-footer">
+                    <button id="btnCancelModal" type="button" class="btn-secondary">Cancelar</button>
+                    <button type="submit" class="btn-primary">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast de Notificação -->
+    <div id="toast" class="toast fade-in is-hidden" role="status" aria-live="polite">
+        <i data-icon="check-circle-2" class="icon-sm toast-icon" aria-hidden="true"></i>
+        <span id="toastMsg">Salvo com sucesso!</span>
+    </div>
+
+</body>
+</html>
